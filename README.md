@@ -1,1 +1,88 @@
-# Mekong-Protection
+# 🛡️ Mekong Protection Bot
+
+**Telegram Bot ការពារសុវត្ថិភាពគណនី Telegram និង Group (ភាសាខ្មែរ & អង់គ្លេស)**  
+A bilingual (Khmer & English) Telegram security bot built with Python (`python-telegram-bot`) to protect personal Telegram accounts from phishing/malware and automatically defend Telegram groups.
+
+---
+
+## ✨ មុខងារសំខាន់ៗ (Key Features)
+
+### 1. ការពារគណនីផ្ទាល់ខ្លួន (Personal Account Protection — DM)
+- **🔍 ស្កេនលីង Phishing ដោយស្វ័យប្រវត្តិ (`/scan` ឬ Forward សារ):**
+  - ចាប់លីងក្លែងបន្លំ Telegram (`telegram-verify.*`, typosquatting), ធនាគារក្នុងស្រុក (ABA, ACLEDA, Wing, Bakong lookalikes), Punycode (`xn--`), IP-address URLs, `@` URL spoofing, និងលីងបង្រួម (`bit.ly`, `tinyurl.com` ជាមួយ safe redirect expansion)។
+  - គាំទ្រការភ្ជាប់ **VirusTotal API v3** និង **Google Safe Browsing v4** បន្ថែម (Optional)។
+- **📎 ស្កេនឯកសារ/APK គ្រោះថ្នាក់:**
+  - ចាប់ឯកសារ `.apk`, `.exe`, `.scr`, `.bat`, ការបន្លំកន្ទុយឯកសារពីរជាន់ (`photo.jpg.apk`), ការបន្លំអក្សរបញ្ច្រាស Unicode (`RLO`), MIME type mismatch និងពិនិត្យ SHA-256 លើ VirusTotal។
+- **🔐 ត្រួតពិនិត្យសុវត្ថិភាពគណនី (`/audit`):**
+  - សំណួរវាយតម្លៃ 7 ចំណុច (2FA Cloud Password, Recovery Email, Active Sessions, Phone Privacy, Passcode Lock, Group Invites, OTP/APK Awareness) គណនាពិន្ទុ 0–100 និងផ្ដល់ការណែនាំផ្ទាល់ខ្លួន។
+- **🚨 វិធីសង្គ្រោះបន្ទាន់ (`/emergency`):**
+  - ណែនាំជំហានដោះស្រាយក្នុង 60 វិនាទី ប្រសិនបើច្រឡំចុចលីង Phishing, ប្រាប់លេខកូដ OTP ឬដំឡើងឯកសារ `.apk`។
+- **🕵️ បញ្ជីជនបោកប្រាស់ (`/check`, `/report`):**
+  - ស្វែងរក និងរាយការណ៍គណនី Username, ID ឬ Domain បោកប្រាស់ (រួមទាំងពិនិត្យស្វ័យប្រវត្តិពេល Forward សារមក Bot)។
+
+### 2. ការពារ Group / Supergroup (Group Shield)
+- **🛡️ ផ្ទាំងគ្រប់គ្រងសម្រាប់ Group Admin (`/protect`):**
+  - បើក/បិទ៖ លុបលីង Phishing, ប្លុកឯកសារ APK/EXE, ចាប់ជនក្លែងបន្លំឈ្មោះ Admin (រួមទាំងអក្សរ Homoglyph ដូច Cyrillic), និងទប់ស្កាត់សារបោកយក OTP/Vote Scam។
+  - កំណត់វិធានការ៖ `លុបសារ + ព្រមាន`, `លុបសារ + Mute 1 ម៉ោង`, ឬ `លុបសារ + Ban`។
+  - គ្រប់គ្រង Domain ដែលអនុញ្ញាតតាម `/whitelist add|remove|list`។
+
+---
+
+## 🚀 របៀបដំឡើង និងដំណើរការ (Setup & Run)
+
+### 1. បង្កើត Bot Token ពី `@BotFather`
+1. បើក Telegram ហើយស្វែងរក **`@BotFather`**
+2. វាយ `/newbot` ហើយដាក់ឈ្មោះ និង Username ឱ្យ Bot របស់អ្នក
+3. ចម្លង **Bot Token** ដែល `@BotFather` ផ្ដល់ឱ្យ
+4. *(សំខាន់សម្រាប់ការពារ Group)*៖ នៅក្នុង `@BotFather` វាយ `/mybots` → ជ្រើស Bot របស់អ្នក → **Bot Settings → Group Privacy → Turn off** ដើម្បីឱ្យ Bot អាចអាន និងលុបលីង Phishing ក្នុង Group បាន!
+
+### 2. កំណត់ `.env`
+ចម្លង `.env.example` ទៅជា `.env` ហើយបំពេញ `BOT_TOKEN`៖
+
+```powershell
+Copy-Item .env.example .env
+```
+
+បើក `.env` ហើយបំពេញ៖
+```env
+BOT_TOKEN=123456789:ABCDefGhIjKlMnOpQrStUvWxYz
+ADMIN_IDS=your_telegram_user_id
+DEFAULT_LANG=km
+```
+*(Optional)* អ្នកអាចបន្ថែម `VIRUSTOTAL_API_KEY` (ឥតគិតថ្លៃពី virustotal.com) ឬ `GOOGLE_SAFE_BROWSING_KEY` ដើម្បីបង្កើនសមត្ថភាពស្កេន Cloud។
+
+### 3. ដំណើរការ Bot (Windows PowerShell)
+```powershell
+.\.venv\Scripts\python.exe -m bot.main
+```
+
+### 4. ដំណើរការ Unit Tests
+```powershell
+.\.venv\Scripts\pytest.exe -v
+```
+
+---
+
+## ☁️ របៀប Host Bot ភ្ជាប់ជាមួយ GitHub (Free / Auto-Deploy)
+
+> **ចំណាំសំខាន់៖** **GitHub Pages** គាំទ្រតែគេហទំព័រ Static (HTML/CSS/JS) ប៉ុណ្ណោះ មិនអាចដំណើរការ Python Bot 24/7 បានទេ។ វិធីល្អបំផុតគឺភ្ជាប់ GitHub Repo នេះ (`Socheat89/Mekong-Protection`) ទៅកាន់ Cloud Hosting ដែល **Auto-Deploy រាល់ពេលអ្នក `git push`**!
+
+### ជម្រើសទី 1៖ Render.com (ឥតគិតថ្លៃ + ងាយស្រួលបំផុត — មាន `render.yaml` រួចស្រេច)
+1. ចូលទៅ [render.com](https://render.com) ហើយ Sign in ដោយប្រើ **GitHub**
+2. ចុច **New + → Blueprint** (ឬ **Web Service**) រួចជ្រើស Repository **`Socheat89/Mekong-Protection`**
+3. បំពេញ Environment Variables៖
+   - `BOT_TOKEN` = Token ពី `@BotFather`
+   - `ADMIN_IDS` = Telegram User ID របស់អ្នក *(optional)*
+   - `VIRUSTOTAL_API_KEY` = API key *(optional)*
+4. ចុច **Apply / Deploy** — Render នឹងកំណត់ `RENDER_EXTERNAL_URL` និង `PORT` ដោយស្វ័យប្រវត្តិ ហើយ Bot នឹងដំណើរការក្នុង **Webhook Mode** ភ្លាមៗ!
+
+### ជម្រើសទី 2៖ Railway / Koyeb / Docker VPS
+- **Railway / Koyeb:** ភ្ជាប់ GitHub Repo `Socheat89/Mekong-Protection` → កំណត់ `BOT_TOKEN` → Deploy ដោយប្រើ `Dockerfile` ឬ `Procfile` (polling mode បើមិនកំណត់ `WEBHOOK_URL`, ឬ webhook mode បើកំណត់ `WEBHOOK_URL`)។
+- **Docker (VPS ផ្ទាល់ខ្លួន):**
+  ```bash
+  docker build -t mekong-protection .
+  docker run -d --name mekong-bot --restart unless-stopped --env-file .env -v $(pwd)/data:/app/data mekong-protection
+  ```
+
+### ✅ GitHub Actions CI
+រាល់ពេលអ្នក `git push` ទៅ `main`, GitHub Actions (`.github/workflows/ci.yml`) នឹងដំណើរការ `pytest` និងពិនិត្យកូដ Bot ដោយស្វ័យប្រវត្តិ។

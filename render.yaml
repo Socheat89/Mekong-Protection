@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: mekong-protection-bot
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m bot.main
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: DEFAULT_LANG
+        value: km
+      - key: BOT_TOKEN
+        sync: false
+      - key: ADMIN_IDS
+        sync: false
+      - key: VIRUSTOTAL_API_KEY
+        sync: false
+      - key: WEBHOOK_SECRET
+        generateValue: true
