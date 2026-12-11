@@ -20,7 +20,14 @@ A bilingual (Khmer & English) Telegram security bot built with Python (`python-t
 - **🕵️ បញ្ជីជនបោកប្រាស់ (`/check`, `/report`):**
   - ស្វែងរក និងរាយការណ៍គណនី Username, ID ឬ Domain បោកប្រាស់ (រួមទាំងពិនិត្យស្វ័យប្រវត្តិពេល Forward សារមក Bot)។
 
-### 2. ការពារ Group / Supergroup (Group Shield)
+### 2. ការពារគណនីផ្ទាល់ខ្លួនដោយស្វ័យប្រវត្តិ (Personal Account Auto-Shield — `guardian/`)
+> ប្រើ **MTProto (Telethon)** ភ្ជាប់ផ្ទាល់ជាមួយគណនី Telegram ផ្ទាល់ខ្លួនរបស់អ្នក ដើម្បីការពារប្រអប់សារឯកជន (Inbox) 24/7 ដោយមិនចាំបាច់ Forward សារមក Bot ដោយដៃ!
+- **🗑️ លុបឯកសារ Hack និងលីង Phishing ដោយស្វ័យប្រវត្តិ៖** ពេលមានគេផ្ញើ `.apk`, `.exe`, `photo.jpg.apk`, លីង Phishing ឬសារបោកយក OTP មកប្រអប់សារអ្នក ប្រព័ន្ធនឹង **លុបសារនោះចោលភ្លាមៗ** មុនពេលអ្នកច្រឡំចុច។
+- **🚨 ព្រមានភ្លាមៗ (Auto Alert)៖** ផ្ញើសារព្រមានចូល **Saved Messages** និងតាម **Mekong Protection Bot** (រួមទាំងបញ្ជាក់បើអ្នកផ្ញើជា Contact ព្រោះគណនីមិត្តភក្តិអ្នកអាចត្រូវគេ Hack!)។
+- **🚫 Auto-Block ជនប្លែកមុខ (Optional)៖** បើក `GUARDIAN_AUTO_BLOCK_STRANGERS=true` ដើម្បី Block ជនមិនស្គាល់មុខដែលផ្ញើឯកសារ Hack ដោយស្វ័យប្រវត្តិ (មិន Block មិត្តភក្តិក្នុង Contact ទេ)។
+- **🔐 តាមដានការ Login ថ្មី (Active Session Monitor)៖** ជូនដំណឹងភ្លាមៗពេលមានឧបករណ៍ចម្លែក Login ចូលគណនីរបស់អ្នក ឬមានសារពី Telegram (`777000`) ហើយអាចកំណត់ឱ្យ Terminate Session ចម្លែកដោយស្វ័យប្រវត្តិបាន!
+
+### 3. ការពារ Group / Supergroup (Group Shield)
 - **🛡️ ផ្ទាំងគ្រប់គ្រងសម្រាប់ Group Admin (`/protect`):**
   - បើក/បិទ៖ លុបលីង Phishing, ប្លុកឯកសារ APK/EXE, ចាប់ជនក្លែងបន្លំឈ្មោះ Admin (រួមទាំងអក្សរ Homoglyph ដូច Cyrillic), និងទប់ស្កាត់សារបោកយក OTP/Vote Scam។
   - កំណត់វិធានការ៖ `លុបសារ + ព្រមាន`, `លុបសារ + Mute 1 ម៉ោង`, ឬ `លុបសារ + Ban`។
@@ -55,6 +62,18 @@ DEFAULT_LANG=km
 ```powershell
 .\.venv\Scripts\python.exe -m bot.main
 ```
+
+### 3B. ដំណើរការ Personal Account Auto-Shield (លុបឯកសារ Hack & ព្រមានស្វ័យប្រវត្តិក្នុង DM)
+1. ចូលទៅ https://my.telegram.org → **API development tools** ដើម្បីយក `TELEGRAM_API_ID` និង `TELEGRAM_API_HASH`
+2. បញ្ចូល `TELEGRAM_API_ID` និង `TELEGRAM_API_HASH` ក្នុង `.env`
+3. ដំណើរការ Login ម្ដងដើម្បីបង្កើត `TELEGRAM_SESSION_STRING` *(កុំចែករំលែក ឬ Push ទៅ GitHub ជាដាច់ខាត!)*៖
+   ```powershell
+   .\.venv\Scripts\python.exe -m guardian.login
+   ```
+4. យក `TELEGRAM_SESSION_STRING` និង `OWNER_CHAT_ID` ដាក់ក្នុង `.env` ហើយចាប់ផ្ដើម Auto-Shield៖
+   ```powershell
+   .\.venv\Scripts\python.exe -m guardian.main
+   ```
 
 ### 4. ដំណើរការ Unit Tests
 ```powershell

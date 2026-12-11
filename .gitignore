@@ -9,8 +9,10 @@ venv/
 # Environment & Secrets
 .env
 
-# Local Database & Logs
+# Local Database, Sessions & Logs
 data/
 *.db
 *.sqlite3
+*.session
+*.session-journal
 *.log

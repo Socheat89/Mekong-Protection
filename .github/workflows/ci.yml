@@ -26,6 +26,6 @@ jobs:
       - name: Run unit tests
         run: pytest -v
 
-      - name: Smoke-test bot application wiring
+      - name: Smoke-test bot and guardian wiring
         run: |
-          python -c "from bot.config import Settings; from bot.main import build_application; app = build_application(Settings(bot_token='123456:TESTTOKEN')); print('OK:', len(app.handlers[0]), 'handlers')"
+          python -c "from bot.config import Settings; from bot.main import build_application; from guardian.config import GuardianSettings; from guardian.shield import PersonalShield; app = build_application(Settings(bot_token='123456:TESTTOKEN')); print('OK:', len(app.handlers[0]), 'handlers')"
