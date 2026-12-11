@@ -95,6 +95,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "btn_emergency": "🚨 សង្គ្រោះបន្ទាន់ (ត្រូវគេ Hack)",
         "btn_scan_tip": "🔍 របៀបស្កេនលីង & ឯកសារ",
         "btn_group_guide": "🛡️ របៀបការពារ Group",
+        "btn_chat_auto": "🤖 បើក Auto-Shield (Chat Automation)",
         "btn_switch_lang": "🌐 Switch to English",
         "btn_yes": "✅ បាទ/ចាស ធ្វើហើយ",
         "btn_no": "❌ នៅទេ",
@@ -226,6 +227,48 @@ STRINGS: dict[str, dict[str, str]] = {
             "🚨 រកឃើញគ្រោះថ្នាក់ខ្ពស់៖ <b>{dangerous_scans}</b>\n"
             "🕵️ កំណត់ត្រាជនបោកប្រាស់៖ <b>{scam_records}</b> (បញ្ជាក់រួច៖ {verified_scams})"
         ),
+        "chat_auto_guide": (
+            "🤖 <b>របៀបភ្ជាប់ការពារគណនីស្វ័យប្រវត្តិ (Chat Automation)</b>\n"
+            "ការពារប្រអប់សារឯកជន (Inbox) របស់អ្នកដោយស្វ័យប្រវត្តិ 24/7 — ពេលមានគេផ្ញើឯកសារ Hack (<code>.apk</code>/<code>.exe</code>) ឬលីង Phishing Bot នឹង <b>លុបចោលភ្លាមៗ និងផ្ញើសារព្រមានអ្នក</b>!\n\n"
+            "<b>វិធីភ្ជាប់ (សម្រាប់អ្នកប្រើ Telegram Premium / Business):</b>\n"
+            "1️⃣ ចូល Telegram <code>Settings → Telegram Business → Chatbots / Chat Automation</code>\n"
+            "2️⃣ បញ្ចូល Username របស់ Bot នេះ៖ <code>@{bot_username}</code>\n"
+            "3️⃣ ជ្រើស <b>All private chats except...</b> (អាច Exclude អ្នកដែលអ្នកទុកចិត្តបាន)\n"
+            "4️⃣ <b>សំខាន់៖</b> បើកសិទ្ធិ <b>Delete Messages (Manage Messages)</b> ដើម្បីឱ្យ Bot លុបឯកសារ Hack ដោយស្វ័យប្រវត្តិបាន!\n"
+            "5️⃣ ក្រោយភ្ជាប់រួច ប្រើ <code>/shield</code> ដើម្បីគ្រប់គ្រងការការពាររបស់អ្នក។"
+        ),
+        "biz_connected": (
+            "🛡️ <b>បានភ្ជាប់ Chat Automation Auto-Shield ដោយជោគជ័យ!</b>\n\n"
+            "• ស្ថានភាពការពារ៖ <b>🟢 កំពុងដំណើរការ 24/7</b>\n"
+            "• សិទ្ធិលុបឯកសារ Hack ស្វ័យប្រវត្តិ៖ {delete_perm}\n\n"
+            "ប្រើ <code>/shield</code> គ្រប់ពេលដើម្បីបើក/បិទមុខងារការពាររបស់អ្នក។"
+        ),
+        "biz_perm_ok": "✅ បើករួចរាល់ (Auto-Delete ON)",
+        "biz_perm_missing": "⚠️ មិនទាន់ផ្ដល់សិទ្ធិ Delete Messages ទេ (Bot នឹងព្រមានអ្នក តែមិនទាន់អាចលុបស្វ័យប្រវត្តិបានទេ — សូមបើកសិទ្ធិក្នុង Chat Automation)",
+        "biz_disconnected": "⏸️ <b>បានផ្ដាច់ Chat Automation Auto-Shield ហើយ។</b> អ្នកអាចភ្ជាប់ឡើងវិញគ្រប់ពេលក្នុង Settings → Chat Automation។",
+        "biz_panel_title": (
+            "🤖 <b>ផ្ទាំងគ្រប់គ្រង Chat Automation Auto-Shield របស់អ្នក</b>\n\n"
+            "• ស្ថានភាពភ្ជាប់៖ {conn_status}\n"
+            "• សិទ្ធិលុបសារ (Delete Messages)៖ {delete_perm}\n"
+            "• ការគំរាមកំហែងដែលបានទប់ស្កាត់៖ <b>{blocked}</b>\n\n"
+            "ចុចប៊ូតុងខាងក្រោមដើម្បីកំណត់ការការពារ៖"
+        ),
+        "biz_status_on": "🟢 កំពុងភ្ជាប់ (Active)",
+        "biz_status_off": "🔴 បានបិទ (Disabled)",
+        "biz_threat_alert": (
+            "{header}\n\n"
+            "👤 អ្នកផ្ញើ៖ {sender}\n"
+            "🚨 ប្រភេទគ្រោះថ្នាក់៖ <b>{category}</b> ({score}/100)\n"
+            "🎯 គោលដៅ៖ <code>{target}</code>\n"
+            "🔎 មូលហេតុ៖\n{reasons}\n\n"
+            "⚡ វិធានការ៖ {action}"
+        ),
+        "biz_alert_header_deleted": "🛡️ <b>Chat Automation Shield — បានលុបសារ/ឯកសារ Hack ដោយស្វ័យប្រវត្តិ!</b>",
+        "biz_alert_header_warn": "⚠️ <b>Chat Automation Shield — ព្រមានសារ/ឯកសារគ្រោះថ្នាក់ក្នុងប្រអប់សារអ្នក!</b>",
+        "biz_action_deleted": "🗑️ បានលុបចេញពីប្រអប់សាររបស់អ្នកដោយស្វ័យប្រវត្តិ",
+        "biz_action_warn_only": "👀 មិនទាន់លុបទេ (សូមកុំចុច ឬដំឡើង!)",
+        "biz_action_no_perm": "⚠️ មិនអាចលុបបានទេ (ខ្វះសិទ្ធិ Delete Messages ក្នុង Chat Automation) — សូមលុបដោយដៃ ហើយកុំចុច!",
+        "biz_chat_warning": "⚠️ [Mekong Protection] សារ/ឯកសារនេះត្រូវបានរកឃើញថាមានហានិភ័យសុវត្ថិភាព ({category}) និងត្រូវបានដកចេញដើម្បីការពារគណនី។",
     },
     "en": {
         "welcome": (
@@ -258,6 +301,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "btn_emergency": "🚨 Emergency (Hacked Guide)",
         "btn_scan_tip": "🔍 How to Scan Links & Files",
         "btn_group_guide": "🛡️ Group Protection Setup",
+        "btn_chat_auto": "🤖 Auto-Shield (Chat Automation)",
         "btn_switch_lang": "🌐 ប្ដូរទៅភាសាខ្មែរ",
         "btn_yes": "✅ Yes, enabled",
         "btn_no": "❌ Not yet",
@@ -389,6 +433,48 @@ STRINGS: dict[str, dict[str, str]] = {
             "🚨 High-Risk Threats Found: <b>{dangerous_scans}</b>\n"
             "🕵️ Scam Records: <b>{scam_records}</b> (Verified: {verified_scams})"
         ),
+        "chat_auto_guide": (
+            "🤖 <b>How to Enable Automatic Account Protection (Chat Automation)</b>\n"
+            "Guard your personal inbox 24/7 automatically — whenever someone sends a hacking file (<code>.apk</code>/<code>.exe</code>) or phishing link, the bot <b>auto-deletes it and alerts you instantly</b>!\n\n"
+            "<b>Setup Steps (Telegram Premium / Business):</b>\n"
+            "1️⃣ Open Telegram <code>Settings → Telegram Business → Chatbots / Chat Automation</code>\n"
+            "2️⃣ Enter this bot's username: <code>@{bot_username}</code>\n"
+            "3️⃣ Choose <b>All private chats except...</b> (you can exclude trusted chats)\n"
+            "4️⃣ <b>Important:</b> Enable <b>Delete Messages (Manage Messages)</b> permission so the bot can auto-delete malicious files!\n"
+            "5️⃣ Once connected, use <code>/shield</code> anytime to manage your protection."
+        ),
+        "biz_connected": (
+            "🛡️ <b>Chat Automation Auto-Shield Connected!</b>\n\n"
+            "• Protection Status: <b>🟢 Active 24/7</b>\n"
+            "• Auto-Delete Permission: {delete_perm}\n\n"
+            "Use <code>/shield</code> anytime to customize your settings."
+        ),
+        "biz_perm_ok": "✅ Granted (Auto-Delete ON)",
+        "biz_perm_missing": "⚠️ Delete Messages permission not granted (Bot will alert you, but cannot auto-delete yet — enable Delete Messages in Chat Automation)",
+        "biz_disconnected": "⏸️ <b>Chat Automation Auto-Shield Disconnected.</b> You can reconnect anytime in Settings → Chat Automation.",
+        "biz_panel_title": (
+            "🤖 <b>Your Chat Automation Auto-Shield Control Panel</b>\n\n"
+            "• Connection: {conn_status}\n"
+            "• Delete Permission: {delete_perm}\n"
+            "• Threats Blocked: <b>{blocked}</b>\n\n"
+            "Tap buttons below to customize your shield:"
+        ),
+        "biz_status_on": "🟢 Connected (Active)",
+        "biz_status_off": "🔴 Disabled",
+        "biz_threat_alert": (
+            "{header}\n\n"
+            "👤 Sender: {sender}\n"
+            "🚨 Threat: <b>{category}</b> ({score}/100)\n"
+            "🎯 Target: <code>{target}</code>\n"
+            "🔎 Details:\n{reasons}\n\n"
+            "⚡ Action: {action}"
+        ),
+        "biz_alert_header_deleted": "🛡️ <b>Chat Automation Shield — Malicious File/Message Auto-Deleted!</b>",
+        "biz_alert_header_warn": "⚠️ <b>Chat Automation Shield — Threat Warning in Your Inbox!</b>",
+        "biz_action_deleted": "🗑️ Auto-deleted from your private chat",
+        "biz_action_warn_only": "👀 Not deleted (suspicious — inspect carefully before opening!)",
+        "biz_action_no_perm": "⚠️ Could not auto-delete (missing Delete Messages permission in Chat Automation) — delete manually and DO NOT open!",
+        "biz_chat_warning": "⚠️ [Mekong Protection] This message/file was flagged as a security threat ({category}) and removed to protect this account.",
     },
 }
 

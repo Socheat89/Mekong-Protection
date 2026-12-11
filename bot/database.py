@@ -42,6 +42,19 @@ class ScamRecord:
     updated_at: str
 
 
+@dataclass(slots=True)
+class BusinessConnectionRecord:
+    connection_id: str
+    owner_user_id: int
+    owner_chat_id: int
+    is_enabled: bool = True
+    can_delete_all: bool = False
+    can_reply: bool = False
+    auto_delete: bool = True
+    warn_sender: bool = False
+    threats_blocked: int = 0
+
+
 class Database:
     """Async SQLite database wrapper."""
 
@@ -107,8 +120,22 @@ class Database:
                 created_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS business_connections (
+                connection_id TEXT PRIMARY KEY,
+                owner_user_id INTEGER NOT NULL,
+                owner_chat_id INTEGER NOT NULL,
+                is_enabled INTEGER DEFAULT 1,
+                can_delete_all INTEGER DEFAULT 0,
+                can_reply INTEGER DEFAULT 0,
+                auto_delete INTEGER DEFAULT 1,
+                warn_sender INTEGER DEFAULT 0,
+                threats_blocked INTEGER DEFAULT 0,
+                updated_at TEXT NOT NULL
+            );
+
             CREATE INDEX IF NOT EXISTS idx_scam_value ON scam_entities(value);
             CREATE INDEX IF NOT EXISTS idx_scan_logs_chat ON scan_logs(chat_id);
+            CREATE INDEX IF NOT EXISTS idx_biz_owner ON business_connections(owner_user_id);
             """
         )
         await self._conn.commit()
@@ -379,6 +406,126 @@ class Database:
         )
         await self.conn.commit()
         return await self.lookup_scam(normalized)
+
+    # ------------------------------------------------------------------
+    # Business Connections (Chat Automation Multi-User Auto-Shield)
+    # ------------------------------------------------------------------
+    async def upsert_business_connection(
+        self,
+        *,
+        connection_id: str,
+        owner_user_id: int,
+        owner_chat_id: int,
+        is_enabled: bool,
+        can_delete_all: bool,
+        can_reply: bool,
+    ) -> BusinessConnectionRecord:
+        now = _utc_now()
+        cursor = await self.conn.execute(
+            "SELECT * FROM business_connections WHERE connection_id = ?",
+            (connection_id,),
+        )
+        existing = await cursor.fetchone()
+        if existing is None:
+            await self.conn.execute(
+                """
+                INSERT INTO business_connections
+                (connection_id, owner_user_id, owner_chat_id, is_enabled,
+                 can_delete_all, can_reply, auto_delete, warn_sender, threats_blocked, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, 1, 0, 0, ?)
+                """,
+                (
+                    connection_id,
+                    owner_user_id,
+                    owner_chat_id,
+                    1 if is_enabled else 0,
+                    1 if can_delete_all else 0,
+                    1 if can_reply else 0,
+                    now,
+                ),
+            )
+        else:
+            await self.conn.execute(
+                """
+                UPDATE business_connections
+                SET owner_user_id = ?, owner_chat_id = ?, is_enabled = ?,
+                    can_delete_all = ?, can_reply = ?, updated_at = ?
+                WHERE connection_id = ?
+                """,
+                (
+                    owner_user_id,
+                    owner_chat_id,
+                    1 if is_enabled else 0,
+                    1 if can_delete_all else 0,
+                    1 if can_reply else 0,
+                    now,
+                    connection_id,
+                ),
+            )
+        await self.conn.commit()
+        rec = await self.get_business_connection(connection_id)
+        assert rec is not None
+        return rec
+
+    @staticmethod
+    def _row_to_biz(row: aiosqlite.Row) -> BusinessConnectionRecord:
+        return BusinessConnectionRecord(
+            connection_id=row["connection_id"],
+            owner_user_id=row["owner_user_id"],
+            owner_chat_id=row["owner_chat_id"],
+            is_enabled=bool(row["is_enabled"]),
+            can_delete_all=bool(row["can_delete_all"]),
+            can_reply=bool(row["can_reply"]),
+            auto_delete=bool(row["auto_delete"]),
+            warn_sender=bool(row["warn_sender"]),
+            threats_blocked=row["threats_blocked"],
+        )
+
+    async def get_business_connection(self, connection_id: str) -> BusinessConnectionRecord | None:
+        cursor = await self.conn.execute(
+            "SELECT * FROM business_connections WHERE connection_id = ?",
+            (connection_id,),
+        )
+        row = await cursor.fetchone()
+        return self._row_to_biz(row) if row is not None else None
+
+    async def get_business_connection_by_owner(
+        self, owner_user_id: int
+    ) -> BusinessConnectionRecord | None:
+        cursor = await self.conn.execute(
+            """
+            SELECT * FROM business_connections
+            WHERE owner_user_id = ?
+            ORDER BY is_enabled DESC, updated_at DESC
+            LIMIT 1
+            """,
+            (owner_user_id,),
+        )
+        row = await cursor.fetchone()
+        return self._row_to_biz(row) if row is not None else None
+
+    async def update_business_setting(
+        self, connection_id: str, field_name: str, value: bool
+    ) -> BusinessConnectionRecord | None:
+        if field_name not in ("auto_delete", "warn_sender"):
+            raise ValueError(f"Unsupported business setting: {field_name}")
+        await self.conn.execute(
+            f"UPDATE business_connections SET {field_name} = ?, updated_at = ? WHERE connection_id = ?",
+            (1 if value else 0, _utc_now(), connection_id),
+        )
+        await self.conn.commit()
+        return await self.get_business_connection(connection_id)
+
+    async def increment_business_blocked(self, connection_id: str) -> None:
+        await self.conn.execute(
+            """
+            UPDATE business_connections
+            SET threats_blocked = threats_blocked + 1, updated_at = ?
+            WHERE connection_id = ?
+            """,
+            (_utc_now(), connection_id),
+        )
+        await self.conn.commit()
 
     # ------------------------------------------------------------------
     # Scan Logs & Stats

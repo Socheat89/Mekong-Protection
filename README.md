@@ -7,7 +7,13 @@ A bilingual (Khmer & English) Telegram security bot built with Python (`python-t
 
 ## ✨ មុខងារសំខាន់ៗ (Key Features)
 
-### 1. ការពារគណនីផ្ទាល់ខ្លួន (Personal Account Protection — DM)
+### 1. ការពារគណនីស្វ័យប្រវត្តិសម្រាប់អ្នកប្រើប្រាស់គ្រប់គ្នា (Chat Automation / Telegram Business — Multi-User Auto-Shield) ⭐
+> **មិនចាំបាច់ Login Session ឬ API ID ទេ!** អ្នកប្រើប្រាស់គ្រប់គ្នាគ្រាន់តែបន្ថែម `@BotUsername` របស់អ្នកចូលក្នុង **Telegram → Chat Automation** គឺទទួលបានការការពារប្រអប់សារឯកជន (Inbox) ដោយស្វ័យប្រវត្តិ 24/7៖
+- **🗑️ លុបឯកសារ Hack និងលីង Phishing ដោយស្វ័យប្រវត្តិ (`deleteBusinessMessages`)៖** ពេលមានគេផ្ញើ `.apk`, `.exe`, `photo.jpg.apk`, ឯកសារក្លែងឈ្មោះ Unicode RLO, លីង Phishing ឬសារបោកយក OTP មកប្រអប់សាររបស់អ្នកប្រើ — Bot នឹងលុបចោលភ្លាមៗ និងផ្ញើសារព្រមានផ្ទាល់ទៅម្ចាស់គណនី!
+- **⚙️ ផ្ទាំងគ្រប់គ្រងផ្ទាល់ខ្លួន (`/shield`)៖** អ្នកប្រើម្នាក់ៗអាចបើក/បិទ Auto-Delete និងមើលចំនួនការគំរាមកំហែងដែលបានទប់ស្កាត់។
+- **🔒 សុវត្ថិភាព 100% តាម Telegram Bot API ផ្លូវការ៖** មិនលុបសារដែលម្ចាស់គណនីផ្ញើចេញខ្លួនឯងឡើយ។
+
+### 2. ការពារគណនីផ្ទាល់ខ្លួនដោយដៃ (Personal Account Protection — DM)
 - **🔍 ស្កេនលីង Phishing ដោយស្វ័យប្រវត្តិ (`/scan` ឬ Forward សារ):**
   - ចាប់លីងក្លែងបន្លំ Telegram (`telegram-verify.*`, typosquatting), ធនាគារក្នុងស្រុក (ABA, ACLEDA, Wing, Bakong lookalikes), Punycode (`xn--`), IP-address URLs, `@` URL spoofing, និងលីងបង្រួម (`bit.ly`, `tinyurl.com` ជាមួយ safe redirect expansion)។
   - គាំទ្រការភ្ជាប់ **VirusTotal API v3** និង **Google Safe Browsing v4** បន្ថែម (Optional)។
@@ -37,11 +43,13 @@ A bilingual (Khmer & English) Telegram security bot built with Python (`python-t
 
 ## 🚀 របៀបដំឡើង និងដំណើរការ (Setup & Run)
 
-### 1. បង្កើត Bot Token ពី `@BotFather`
+### 1. បង្កើត Bot Token & បើក Business Mode ក្នុង `@BotFather`
 1. បើក Telegram ហើយស្វែងរក **`@BotFather`**
-2. វាយ `/newbot` ហើយដាក់ឈ្មោះ និង Username ឱ្យ Bot របស់អ្នក
-3. ចម្លង **Bot Token** ដែល `@BotFather` ផ្ដល់ឱ្យ
-4. *(សំខាន់សម្រាប់ការពារ Group)*៖ នៅក្នុង `@BotFather` វាយ `/mybots` → ជ្រើស Bot របស់អ្នក → **Bot Settings → Group Privacy → Turn off** ដើម្បីឱ្យ Bot អាចអាន និងលុបលីង Phishing ក្នុង Group បាន!
+2. វាយ `/newbot` ហើយដាក់ឈ្មោះ និង Username ឱ្យ Bot របស់អ្នក → ចម្លង **Bot Token**
+3. **សំខាន់សម្រាប់ Chat Automation (អនុញ្ញាតឱ្យគេប្រើក្នុង Chat Automation):**  
+   នៅក្នុង `@BotFather` វាយ `/mybots` → ជ្រើស Bot របស់អ្នក → **Bot Settings → Business Mode → Turn on** ⭐
+4. **សំខាន់សម្រាប់ការពារ Group:**  
+   នៅក្នុង `@BotFather` វាយ `/mybots` → ជ្រើស Bot របស់អ្នក → **Bot Settings → Group Privacy → Turn off**
 
 ### 2. កំណត់ `.env`
 ចម្លង `.env.example` ទៅជា `.env` ហើយបំពេញ `BOT_TOKEN`៖

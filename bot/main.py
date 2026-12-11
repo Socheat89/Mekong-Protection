@@ -8,6 +8,7 @@ import sys
 from telegram import BotCommand, Update
 from telegram.ext import (
     Application,
+    BusinessConnectionHandler,
     CallbackQueryHandler,
     ChatMemberHandler,
     CommandHandler,
@@ -18,6 +19,12 @@ from telegram.ext import (
 from bot.config import Settings
 from bot.database import Database
 from bot.handlers.audit_handlers import audit_callback, audit_command, emergency_command
+from bot.handlers.business_handlers import (
+    business_connection_handler,
+    business_message_shield,
+    shield_callback,
+    shield_command,
+)
 from bot.handlers.common import Services
 from bot.handlers.group_handlers import (
     bot_membership_handler,
@@ -67,6 +74,7 @@ def build_application(settings: Settings) -> Application:
         await app.bot.set_my_commands(
             [
                 BotCommand("start", "បើកផ្ទាំងមេ / Main menu"),
+                BotCommand("shield", "ការពារ DM ស្វ័យប្រវត្តិ / Chat Automation Auto-Shield"),
                 BotCommand("scan", "ស្កេនលីង / Scan a URL"),
                 BotCommand("audit", "ពិនិត្យសុវត្ថិភាពគណនី / Account security audit"),
                 BotCommand("emergency", "សង្គ្រោះបន្ទាន់ / Hacked account recovery"),
@@ -97,9 +105,11 @@ def build_application(settings: Settings) -> Application:
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("lang", lang_command))
 
-    # Security audit & emergency
+    # Security audit, emergency & Chat Automation Auto-Shield
     app.add_handler(CommandHandler("audit", audit_command))
     app.add_handler(CommandHandler("emergency", emergency_command))
+    app.add_handler(CommandHandler("shield", shield_command))
+    app.add_handler(BusinessConnectionHandler(business_connection_handler))
 
     # URL / Scam DB commands
     app.add_handler(CommandHandler("scan", scan_command))
@@ -117,11 +127,24 @@ def build_application(settings: Settings) -> Application:
     app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:"))
     app.add_handler(CallbackQueryHandler(audit_callback, pattern=r"^audit:"))
     app.add_handler(CallbackQueryHandler(group_panel_callback, pattern=r"^grp:"))
+    app.add_handler(CallbackQueryHandler(shield_callback, pattern=r"^biz:"))
 
-    # Automatic DM scanner (non-command text, captions, forwarded messages, documents)
+    # Automatic Chat Automation (Telegram Business) Multi-User DM Shield
     app.add_handler(
         MessageHandler(
-            filters.ChatType.PRIVATE & ~filters.COMMAND & (filters.TEXT | filters.Document.ALL | filters.CAPTION),
+            (filters.UpdateType.BUSINESS_MESSAGE | filters.UpdateType.EDITED_BUSINESS_MESSAGE)
+            & (filters.TEXT | filters.Document.ALL | filters.CAPTION),
+            business_message_shield,
+        )
+    )
+
+    # Automatic DM scanner (direct private chats with the bot itself)
+    app.add_handler(
+        MessageHandler(
+            filters.UpdateType.MESSAGE
+            & filters.ChatType.PRIVATE
+            & ~filters.COMMAND
+            & (filters.TEXT | filters.Document.ALL | filters.CAPTION),
             private_message_scanner,
         )
     )
@@ -129,7 +152,10 @@ def build_application(settings: Settings) -> Application:
     # Automatic Group/Supergroup shield
     app.add_handler(
         MessageHandler(
-            filters.ChatType.GROUPS & ~filters.COMMAND & (filters.TEXT | filters.Document.ALL | filters.CAPTION),
+            filters.UpdateType.MESSAGE
+            & filters.ChatType.GROUPS
+            & ~filters.COMMAND
+            & (filters.TEXT | filters.Document.ALL | filters.CAPTION),
             group_message_shield,
         )
     )

@@ -15,6 +15,9 @@ def build_main_menu(lang: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [
             [
+                InlineKeyboardButton(t(lang, "btn_chat_auto"), callback_data="menu:chat_auto"),
+            ],
+            [
                 InlineKeyboardButton(t(lang, "btn_audit"), callback_data="menu:audit"),
             ],
             [
@@ -139,6 +142,13 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     elif action == "group_guide":
         await query.edit_message_text(
             t(lang, "group_guide"),
+            parse_mode=ParseMode.HTML,
+            reply_markup=build_back_keyboard(lang),
+        )
+    elif action == "chat_auto":
+        bot_username = getattr(context.bot, "username", None) or "MekongProtectionBot"
+        await query.edit_message_text(
+            t(lang, "chat_auto_guide", bot_username=bot_username),
             parse_mode=ParseMode.HTML,
             reply_markup=build_back_keyboard(lang),
         )

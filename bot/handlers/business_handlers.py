@@ -1,0 +1,396 @@
+"""Telegram Business / Chat Automation Multi-User Auto-Shield handlers."""
+
+from __future__ import annotations
+
+import logging
+
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.constants import ParseMode
+from telegram.ext import ContextTypes
+
+from bot.database import BusinessConnectionRecord
+from bot.handlers.common import esc, extract_message_urls, get_services
+from bot.i18n import t
+
+logger = logging.getLogger(__name__)
+
+
+def _icon(val: bool) -> str:
+    return "✅" if val else "❌"
+
+
+def build_shield_panel(
+    lang: str, record: BusinessConnectionRecord
+) -> tuple[str, InlineKeyboardMarkup]:
+    conn_status = t(lang, "biz_status_on" if record.is_enabled else "biz_status_off")
+    delete_perm = t(lang, "biz_perm_ok" if record.can_delete_all else "biz_perm_missing")
+    text = t(
+        lang,
+        "biz_panel_title",
+        conn_status=conn_status,
+        delete_perm=delete_perm,
+        blocked=record.threats_blocked,
+    )
+    if lang == "km":
+        buttons = [
+            [
+                InlineKeyboardButton(
+                    f"{_icon(record.auto_delete)} លុបឯកសារ/លីង Hack ស្វ័យប្រវត្តិ",
+                    callback_data=f"biz:toggle:auto_delete:{record.connection_id}",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    f"{_icon(record.warn_sender)} ផ្ញើសារព្រមានក្នុង Chat នោះដែរ",
+                    callback_data=f"biz:toggle:warn_sender:{record.connection_id}",
+                )
+            ],
+            [InlineKeyboardButton(t(lang, "btn_back_menu"), callback_data="menu:home")],
+        ]
+    else:
+        buttons = [
+            [
+                InlineKeyboardButton(
+                    f"{_icon(record.auto_delete)} Auto-Delete Hacking Files & Phishing",
+                    callback_data=f"biz:toggle:auto_delete:{record.connection_id}",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    f"{_icon(record.warn_sender)} Also Reply Warning in Sender Chat",
+                    callback_data=f"biz:toggle:warn_sender:{record.connection_id}",
+                )
+            ],
+            [InlineKeyboardButton(t(lang, "btn_back_menu"), callback_data="menu:home")],
+        ]
+    return text, InlineKeyboardMarkup(buttons)
+
+
+async def business_connection_handler(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Handle users connecting/updating/disconnecting this bot in Telegram Chat Automation."""
+    conn = update.business_connection
+    if conn is None or conn.user is None:
+        return
+
+    svc = get_services(context)
+    user = conn.user
+    await svc.db.ensure_user(user.id, user.username or "")
+    lang = await svc.db.get_user_lang(user.id)
+
+    rights = conn.rights
+    can_delete_all = bool(rights and rights.can_delete_all_messages)
+    can_reply = bool(rights and rights.can_reply)
+
+    record = await svc.db.upsert_business_connection(
+        connection_id=conn.id,
+        owner_user_id=user.id,
+        owner_chat_id=conn.user_chat_id,
+        is_enabled=bool(conn.is_enabled),
+        can_delete_all=can_delete_all,
+        can_reply=can_reply,
+    )
+
+    try:
+        if record.is_enabled:
+            delete_perm = t(lang, "biz_perm_ok" if record.can_delete_all else "biz_perm_missing")
+            _, markup = build_shield_panel(lang, record)
+            await context.bot.send_message(
+                chat_id=conn.user_chat_id,
+                text=t(lang, "biz_connected", delete_perm=delete_perm),
+                parse_mode=ParseMode.HTML,
+                reply_markup=markup,
+            )
+        else:
+            await context.bot.send_message(
+                chat_id=conn.user_chat_id,
+                text=t(lang, "biz_disconnected"),
+                parse_mode=ParseMode.HTML,
+            )
+    except Exception as exc:
+        logger.warning("Failed to notify user %s about business connection: %s", user.id, exc)
+
+
+async def shield_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Open user's Chat Automation Auto-Shield settings or setup guide."""
+    if not update.effective_message or not update.effective_user:
+        return
+    svc = get_services(context)
+    user_id = update.effective_user.id
+    lang = await svc.db.get_user_lang(user_id)
+
+    record = await svc.db.get_business_connection_by_owner(user_id)
+    if record is None:
+        bot_username = getattr(context.bot, "username", None) or "MekongProtectionBot"
+        await update.effective_message.reply_text(
+            t(lang, "chat_auto_guide", bot_username=esc(bot_username)),
+            parse_mode=ParseMode.HTML,
+        )
+        return
+
+    text, markup = build_shield_panel(lang, record)
+    await update.effective_message.reply_text(
+        text, parse_mode=ParseMode.HTML, reply_markup=markup
+    )
+
+
+async def shield_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if not query or not update.effective_user:
+        return
+    await query.answer()
+
+    svc = get_services(context)
+    lang = await svc.db.get_user_lang(update.effective_user.id)
+
+    # Format: biz:toggle:<field>:<connection_id>
+    parts = (query.data or "").split(":", 3)
+    if len(parts) != 4 or parts[1] != "toggle":
+        return
+
+    field_name = parts[2]
+    conn_id = parts[3]
+    record = await svc.db.get_business_connection(conn_id)
+    if record is None or record.owner_user_id != update.effective_user.id:
+        return
+
+    if field_name in ("auto_delete", "warn_sender"):
+        current_val = bool(getattr(record, field_name))
+        updated = await svc.db.update_business_setting(conn_id, field_name, not current_val)
+        if updated is not None:
+            text, markup = build_shield_panel(lang, updated)
+            await query.edit_message_text(
+                text, parse_mode=ParseMode.HTML, reply_markup=markup
+            )
+
+
+async def _resolve_connection(
+    context: ContextTypes.DEFAULT_TYPE, connection_id: str
+) -> BusinessConnectionRecord | None:
+    """Fetch business connection from DB, or restore via Telegram API if DB was reset."""
+    svc = get_services(context)
+    record = await svc.db.get_business_connection(connection_id)
+    if record is not None:
+        return record
+
+    try:
+        live = await context.bot.get_business_connection(connection_id)
+        if live and live.user:
+            rights = live.rights
+            return await svc.db.upsert_business_connection(
+                connection_id=live.id,
+                owner_user_id=live.user.id,
+                owner_chat_id=live.user_chat_id,
+                is_enabled=bool(live.is_enabled),
+                can_delete_all=bool(rights and rights.can_delete_all_messages),
+                can_reply=bool(rights and rights.can_reply),
+            )
+    except Exception as exc:
+        logger.warning("Could not restore business connection %s: %s", connection_id, exc)
+    return None
+
+
+async def business_message_shield(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Automatically inspect incoming DMs for any user connected via Chat Automation."""
+    message = update.business_message or update.edited_business_message
+    if message is None or not message.business_connection_id:
+        return
+
+    sender = message.from_user
+    if sender is None or sender.is_bot:
+        return
+
+    conn_id = message.business_connection_id
+    record = await _resolve_connection(context, conn_id)
+    if record is None or not record.is_enabled:
+        return
+
+    # Never scan or delete messages sent by the account owner themselves!
+    if sender.id == record.owner_user_id:
+        return
+
+    svc = get_services(context)
+    lang = await svc.db.get_user_lang(record.owner_user_id)
+
+    highest_level = "SAFE"
+    highest_score = 0
+    category = ""
+    target = ""
+    reasons_km: list[str] = []
+    reasons_en: list[str] = []
+
+    def _merge(
+        level: str,
+        score: int,
+        cat: str,
+        tgt: str,
+        r_km: list[str],
+        r_en: list[str],
+    ) -> None:
+        nonlocal highest_level, highest_score, category, target
+        reasons_km.extend(r_km)
+        reasons_en.extend(r_en)
+        if score > highest_score:
+            highest_score = score
+            category = cat
+            target = tgt
+        if level == "DANGEROUS":
+            highest_level = "DANGEROUS"
+        elif level == "SUSPICIOUS" and highest_level != "DANGEROUS":
+            highest_level = "SUSPICIOUS"
+
+    # 1. Check sender against Scam Database
+    candidates = [str(sender.id)]
+    if sender.username:
+        candidates.insert(0, f"@{sender.username}")
+    for cand in candidates:
+        scam_rec = await svc.db.lookup_scam(cand)
+        if scam_rec is not None:
+            sc = 95 if scam_rec.verified else 75
+            lvl = "DANGEROUS" if scam_rec.verified or scam_rec.reports_count >= 2 else "SUSPICIOUS"
+            _merge(
+                lvl,
+                sc,
+                "Known Scammer Account",
+                scam_rec.value,
+                [f"អ្នកផ្ញើស្ថិតក្នុងបញ្ជីជនបោកប្រាស់ ({scam_rec.reports_count} របាយការណ៍): {scam_rec.reason or 'Scam'}"],
+                [f"Sender is in our scam database ({scam_rec.reports_count} reports): {scam_rec.reason or 'Scam'}"],
+            )
+            break
+
+    # 2. Scan attached file / document (.apk, .exe, RLO spoof, double extension, MIME mismatch)
+    if message.document:
+        doc = message.document
+        f_res = await svc.file_scanner.scan(
+            file_name=doc.file_name or "unnamed",
+            mime_type=doc.mime_type or "",
+        )
+        if f_res.risk_level in ("DANGEROUS", "SUSPICIOUS"):
+            _merge(
+                f_res.risk_level,
+                f_res.score,
+                "Malicious File / Hacking Payload",
+                f_res.file_name,
+                f_res.reasons_km,
+                f_res.reasons_en,
+            )
+
+    # 3. Scan URLs & hidden text links
+    urls = extract_message_urls(message)
+    for url in urls[:4]:
+        u_res = await svc.url_scanner.scan(url)
+        if u_res.risk_level in ("DANGEROUS", "SUSPICIOUS"):
+            _merge(
+                u_res.risk_level,
+                u_res.score,
+                "Phishing / Malicious Link",
+                u_res.url,
+                u_res.reasons_km,
+                u_res.reasons_en,
+            )
+
+    # 4. Scan message text for OTP theft / fake suspension / vote / APK lure scams
+    text = message.text or message.caption or ""
+    if text:
+        s_res = svc.scam_detector.analyze_message(text, has_url=bool(urls))
+        if s_res.risk_level in ("DANGEROUS", "SUSPICIOUS"):
+            _merge(
+                s_res.risk_level,
+                s_res.score,
+                "Account-Takeover / Scam Message",
+                text[:100],
+                s_res.reasons_km,
+                s_res.reasons_en,
+            )
+
+    if highest_level == "SAFE":
+        return
+
+    # Auto-delete dangerous messages directly from the user's private chat via Business Bot API!
+    deleted = False
+    if highest_level == "DANGEROUS" and record.auto_delete:
+        if record.can_delete_all:
+            try:
+                deleted = bool(
+                    await context.bot.delete_business_messages(
+                        business_connection_id=conn_id,
+                        message_ids=[message.message_id],
+                    )
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Failed to delete business message %s (conn=%s): %s",
+                    message.message_id,
+                    conn_id,
+                    exc,
+                )
+
+    if deleted:
+        await svc.db.increment_business_blocked(conn_id)
+
+    await svc.db.log_scan(
+        chat_id=record.owner_chat_id,
+        user_id=sender.id,
+        scan_type="chat_automation",
+        target=target or category,
+        risk_level=highest_level,
+        score=min(100, highest_score),
+    )
+
+    # Optional: notify inside the business chat if owner enabled warn_sender
+    if deleted and record.warn_sender and record.can_reply:
+        try:
+            await context.bot.send_message(
+                chat_id=message.chat.id,
+                business_connection_id=conn_id,
+                text=t(lang, "biz_chat_warning", category=category),
+            )
+        except Exception as exc:
+            logger.warning("Could not send warning in business chat: %s", exc)
+
+    # Always alert the account owner privately in their chat with the Bot!
+    sender_label = esc(sender.full_name or "Unknown")
+    if sender.username:
+        sender_label += f" (@{esc(sender.username)})"
+    sender_label += f" [<code>{sender.id}</code>]"
+
+    reasons_list = list(dict.fromkeys(reasons_km if lang == "km" else reasons_en))[:4]
+    reasons_block = "\n".join(f"  ↳ {esc(r)}" for r in reasons_list)
+
+    if deleted:
+        header = t(lang, "biz_alert_header_deleted")
+        action = t(lang, "biz_action_deleted")
+    elif highest_level == "DANGEROUS" and record.auto_delete and not record.can_delete_all:
+        header = t(lang, "biz_alert_header_warn")
+        action = t(lang, "biz_action_no_perm")
+    else:
+        header = t(lang, "biz_alert_header_warn")
+        action = t(lang, "biz_action_warn_only")
+
+    alert_text = t(
+        lang,
+        "biz_threat_alert",
+        header=header,
+        sender=sender_label,
+        category=esc(category),
+        score=min(100, highest_score),
+        target=esc(target[:160]),
+        reasons=reasons_block,
+        action=action,
+    )
+    keyboard = InlineKeyboardMarkup(
+        [[InlineKeyboardButton(t(lang, "btn_emergency"), callback_data="menu:emergency")]]
+    )
+    try:
+        await context.bot.send_message(
+            chat_id=record.owner_chat_id,
+            text=alert_text,
+            parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
+            reply_markup=keyboard,
+        )
+    except Exception as exc:
+        logger.warning("Failed to send business shield alert to owner %s: %s", record.owner_chat_id, exc)
