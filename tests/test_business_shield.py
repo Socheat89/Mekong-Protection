@@ -233,3 +233,36 @@ async def test_restores_connection_after_render_restart():
         assert "Auto-Deleted" in bot.sent_messages[0]["text"]
     finally:
         await db.close()
+
+
+@pytest.mark.asyncio
+async def test_khmer_zwsp_and_strict_block_archives():
+    bot = FakeBot()
+    context, db = await _make_context(bot, lang="km")
+    try:
+        await business_connection_handler(
+            SimpleNamespace(business_connection=_make_biz_conn()), context
+        )
+        bot.sent_messages.clear()
+
+        # 1. Khmer filename with Zero-Width Space (\u200b) -> still detected & auto-deleted!
+        upd_zwsp = _make_biz_msg_update(
+            message_id=401,
+            file_name="សេចក្តី\u200bជូន\u200bដំណឹង_២០២៧.zip",
+            mime_type="application/zip",
+        )
+        await business_message_shield(upd_zwsp, context)
+        assert bot.deleted_business_calls == [("bc_001", [401])]
+
+        # 2. Strict block_archives blocks even a neutral filename ZIP!
+        await db.update_business_setting("bc_001", "block_archives", True)
+        upd_neutral = _make_biz_msg_update(
+            message_id=402,
+            file_name="random_file_123.zip",
+            mime_type="application/zip",
+        )
+        await business_message_shield(upd_neutral, context)
+        assert bot.deleted_business_calls == [("bc_001", [401]), ("bc_001", [402])]
+        assert len(context.bot_data["recent_biz_events"][10001]) == 2
+    finally:
+        await db.close()

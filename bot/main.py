@@ -132,8 +132,7 @@ def build_application(settings: Settings) -> Application:
     # Automatic Chat Automation (Telegram Business) Multi-User DM Shield
     app.add_handler(
         MessageHandler(
-            (filters.UpdateType.BUSINESS_MESSAGE | filters.UpdateType.EDITED_BUSINESS_MESSAGE)
-            & (filters.TEXT | filters.Document.ALL | filters.CAPTION),
+            filters.UpdateType.BUSINESS_MESSAGE | filters.UpdateType.EDITED_BUSINESS_MESSAGE,
             business_message_shield,
         )
     )

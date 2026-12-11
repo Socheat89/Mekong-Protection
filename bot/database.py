@@ -52,6 +52,7 @@ class BusinessConnectionRecord:
     can_reply: bool = False
     auto_delete: bool = True
     warn_sender: bool = False
+    block_archives: bool = False
     threats_blocked: int = 0
 
 
@@ -129,6 +130,7 @@ class Database:
                 can_reply INTEGER DEFAULT 0,
                 auto_delete INTEGER DEFAULT 1,
                 warn_sender INTEGER DEFAULT 0,
+                block_archives INTEGER DEFAULT 0,
                 threats_blocked INTEGER DEFAULT 0,
                 updated_at TEXT NOT NULL
             );
@@ -138,6 +140,13 @@ class Database:
             CREATE INDEX IF NOT EXISTS idx_biz_owner ON business_connections(owner_user_id);
             """
         )
+        # Safe lightweight migration for existing SQLite files
+        try:
+            await self.conn.execute(
+                "ALTER TABLE business_connections ADD COLUMN block_archives INTEGER DEFAULT 0"
+            )
+        except Exception:
+            pass
         await self._conn.commit()
 
     async def close(self) -> None:
@@ -469,6 +478,7 @@ class Database:
 
     @staticmethod
     def _row_to_biz(row: aiosqlite.Row) -> BusinessConnectionRecord:
+        keys = row.keys()
         return BusinessConnectionRecord(
             connection_id=row["connection_id"],
             owner_user_id=row["owner_user_id"],
@@ -478,6 +488,7 @@ class Database:
             can_reply=bool(row["can_reply"]),
             auto_delete=bool(row["auto_delete"]),
             warn_sender=bool(row["warn_sender"]),
+            block_archives=bool(row["block_archives"]) if "block_archives" in keys else False,
             threats_blocked=row["threats_blocked"],
         )
 
@@ -507,7 +518,7 @@ class Database:
     async def update_business_setting(
         self, connection_id: str, field_name: str, value: bool
     ) -> BusinessConnectionRecord | None:
-        if field_name not in ("auto_delete", "warn_sender"):
+        if field_name not in ("auto_delete", "warn_sender", "block_archives"):
             raise ValueError(f"Unsupported business setting: {field_name}")
         await self.conn.execute(
             f"UPDATE business_connections SET {field_name} = ?, updated_at = ? WHERE connection_id = ?",

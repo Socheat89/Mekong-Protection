@@ -36,13 +36,18 @@ DANGEROUS_EXTENSIONS: set[str] = {
 
 ARCHIVE_EXTENSIONS: set[str] = {
     ".zip",
+    ".zipx",
     ".rar",
     ".7z",
     ".iso",
     ".img",
     ".tar",
     ".gz",
+    ".tgz",
+    ".bz2",
+    ".xz",
     ".cab",
+    ".z",
 }
 
 MEDIUM_RISK_EXTENSIONS: set[str] = ARCHIVE_EXTENSIONS | {
@@ -92,6 +97,13 @@ BIDI_CONTROL_CHARS: set[str] = {
     "\u2067",
     "\u2068",
     "\u2069",
+}
+
+ZERO_WIDTH_CHARS: set[str] = {
+    "\u200b",  # Zero-Width Space (very common in Khmer typing!)
+    "\u200c",
+    "\u200d",
+    "\ufeff",
 }
 
 # English & Khmer social-engineering filename lures commonly used in malware ZIP/APK drops
@@ -267,8 +279,12 @@ class FileScanner:
             "application/x-7z-compressed",
         )
         if final_ext in MEDIUM_RISK_EXTENSIONS or is_archive:
-            lower_name = clean_name.lower()
-            matched_lures = [kw for kw in LURE_KEYWORDS if kw in lower_name]
+            # Strip Khmer zero-width spaces (\u200b) and spaces/underscores so lures always match!
+            lower_name = "".join(ch for ch in clean_name.lower() if ch not in ZERO_WIDTH_CHARS)
+            compact_name = lower_name.replace(" ", "").replace("_", "").replace("-", "")
+            matched_lures = [
+                kw for kw in LURE_KEYWORDS if kw in lower_name or kw in compact_name
+            ]
             score += 30
             reasons_km.append(
                 f"ឯកសារប្រភេទ {final_ext or 'archive'} អាចលាក់មេរោគ (.exe/.lnk/.apk) ខាងក្នុង"

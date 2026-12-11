@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import logging
+from collections import deque
+from datetime import datetime, timezone
+from pathlib import Path
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
@@ -16,10 +19,23 @@ from bot.handlers.common import (
     is_forwarded_from_deleted,
 )
 from bot.i18n import t
+from bot.scanners.file_scanner import ARCHIVE_EXTENSIONS
 
 logger = logging.getLogger(__name__)
 
 MAX_ZIP_INSPECT_BYTES = 20 * 1024 * 1024  # 20 MB Telegram Bot API limit
+
+
+def _record_recent_event(
+    bot_data: dict, owner_user_id: int, summary: str
+) -> None:
+    store = bot_data.setdefault("recent_biz_events", {})
+    buf = store.get(owner_user_id)
+    if buf is None:
+        buf = deque(maxlen=8)
+        store[owner_user_id] = buf
+    ts = datetime.now(timezone.utc).strftime("%H:%M:%S UTC")
+    buf.appendleft(f"[{ts}] {summary}")
 
 
 def _icon(val: bool) -> str:
@@ -48,8 +64,20 @@ def build_shield_panel(
             ],
             [
                 InlineKeyboardButton(
+                    f"{_icon(record.block_archives)} ប្លុកឯកសារ ZIP/RAR/7Z ទាំងអស់",
+                    callback_data=f"biz:toggle:block_archives:{record.connection_id}",
+                )
+            ],
+            [
+                InlineKeyboardButton(
                     f"{_icon(record.warn_sender)} ផ្ញើសារព្រមានក្នុង Chat នោះដែរ",
                     callback_data=f"biz:toggle:warn_sender:{record.connection_id}",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    "🔎 មើលកំណត់ត្រាចុងក្រោយ (Activity)",
+                    callback_data=f"biz:logs:{record.connection_id}",
                 )
             ],
             [InlineKeyboardButton(t(lang, "btn_back_menu"), callback_data="menu:home")],
@@ -64,8 +92,20 @@ def build_shield_panel(
             ],
             [
                 InlineKeyboardButton(
+                    f"{_icon(record.block_archives)} Strict: Block ALL ZIP/RAR/7Z Archives",
+                    callback_data=f"biz:toggle:block_archives:{record.connection_id}",
+                )
+            ],
+            [
+                InlineKeyboardButton(
                     f"{_icon(record.warn_sender)} Also Reply Warning in Sender Chat",
                     callback_data=f"biz:toggle:warn_sender:{record.connection_id}",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    "🔎 View Recent Activity Logs",
+                    callback_data=f"biz:logs:{record.connection_id}",
                 )
             ],
             [InlineKeyboardButton(t(lang, "btn_back_menu"), callback_data="menu:home")],
@@ -175,9 +215,55 @@ async def shield_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     svc = get_services(context)
     lang = await svc.db.get_user_lang(update.effective_user.id)
 
-    # Format: biz:toggle:<field>:<connection_id>
+    # Formats:
+    # - biz:toggle:<field>:<connection_id>
+    # - biz:logs:<connection_id>
+    # - biz:panel:<connection_id>
     parts = (query.data or "").split(":", 3)
-    if len(parts) != 4 or parts[1] != "toggle":
+    if len(parts) < 3:
+        return
+
+    action = parts[1]
+    if action == "logs":
+        conn_id = parts[2]
+        record = await svc.db.get_business_connection(conn_id)
+        if record is None or record.owner_user_id != update.effective_user.id:
+            return
+        events = list(
+            context.bot_data.get("recent_biz_events", {}).get(update.effective_user.id, [])
+        )
+        if events:
+            body = "\n".join(f"• <code>{esc(line)}</code>" for line in events)
+        else:
+            body = (
+                "<i>មិនទាន់ទទួលបានសារ Chat Automation ថ្មីណាមួយនៅឡើយទេ។\n"
+                "(ចំណាំ៖ Bot ត្រួតពិនិត្យតែសារថ្មីដែលអ្នកដទៃផ្ញើចូលមក មិនពិនិត្យសារចាស់ ឬសារដែលអ្នកផ្ញើខ្លួនឯងទេ!)</i>"
+                if lang == "km"
+                else "<i>No incoming Chat Automation messages received yet.\n"
+                "(Note: Bot only inspects NEW incoming messages from other people, not older messages or your own outgoing messages.)</i>"
+            )
+        title = (
+            "🔎 <b>កំណត់ត្រាសកម្មភាព Chat Automation ចុងក្រោយ៖</b>\n\n"
+            if lang == "km"
+            else "🔎 <b>Recent Chat Automation Activity:</b>\n\n"
+        )
+        back_label = "⬅️ ត្រឡប់ទៅផ្ទាំង /shield" if lang == "km" else "⬅️ Back to /shield"
+        kb = InlineKeyboardMarkup(
+            [[InlineKeyboardButton(back_label, callback_data=f"biz:panel:{conn_id}")]]
+        )
+        await query.edit_message_text(title + body, parse_mode=ParseMode.HTML, reply_markup=kb)
+        return
+
+    if action == "panel":
+        conn_id = parts[2]
+        record = await svc.db.get_business_connection(conn_id)
+        if record is None or record.owner_user_id != update.effective_user.id:
+            return
+        text, markup = build_shield_panel(lang, record)
+        await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=markup)
+        return
+
+    if len(parts) != 4 or action != "toggle":
         return
 
     field_name = parts[2]
@@ -186,7 +272,7 @@ async def shield_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     if record is None or record.owner_user_id != update.effective_user.id:
         return
 
-    if field_name in ("auto_delete", "warn_sender"):
+    if field_name in ("auto_delete", "warn_sender", "block_archives"):
         current_val = bool(getattr(record, field_name))
         updated = await svc.db.update_business_setting(conn_id, field_name, not current_val)
         if updated is not None:
@@ -241,6 +327,11 @@ async def business_message_shield(
 
     # Never scan or delete messages sent by the account owner themselves!
     if sender.id == record.owner_user_id:
+        _record_recent_event(
+            context.bot_data,
+            record.owner_user_id,
+            f"SKIPPED own outgoing msg#{message.message_id}",
+        )
         return
 
     svc = get_services(context)
@@ -315,7 +406,17 @@ async def business_message_shield(
             file_bytes=file_bytes,
             is_forwarded_from_deleted=is_forwarded_from_deleted(message),
         )
-        if f_res.risk_level in ("DANGEROUS", "SUSPICIOUS"):
+        ext = Path(doc.file_name or "").suffix.lower()
+        if record.block_archives and ext in ARCHIVE_EXTENSIONS and f_res.risk_level != "DANGEROUS":
+            _merge(
+                "DANGEROUS",
+                80,
+                "Blocked Archive File (Strict Mode)",
+                f_res.file_name,
+                [f"បានប្លុកឯកសារបង្ហាប់ ({ext}) តាមការកំណត់ Strict Archive Blocker របស់អ្នក"],
+                [f"Blocked archive file ({ext}) by your Strict Archive Blocker setting"],
+            )
+        elif f_res.risk_level in ("DANGEROUS", "SUSPICIOUS"):
             _merge(
                 f_res.risk_level,
                 f_res.score,
@@ -354,10 +455,18 @@ async def business_message_shield(
             )
 
     if highest_level == "SAFE":
+        doc_name = message.document.file_name if message.document else ""
+        preview = doc_name or (text[:30] if text else "media")
+        _record_recent_event(
+            context.bot_data,
+            record.owner_user_id,
+            f"SAFE from {sender.full_name} ({preview})",
+        )
         return
 
     # Auto-delete dangerous messages directly from the user's private chat via Business Bot API!
     deleted = False
+    delete_err = ""
     if highest_level == "DANGEROUS" and record.auto_delete:
         if record.can_delete_all:
             try:
@@ -368,6 +477,7 @@ async def business_message_shield(
                     )
                 )
             except Exception as exc:
+                delete_err = str(exc)[:60]
                 logger.warning(
                     "Failed to delete business message %s (conn=%s): %s",
                     message.message_id,
@@ -377,6 +487,13 @@ async def business_message_shield(
 
     if deleted:
         await svc.db.increment_business_blocked(conn_id)
+
+    _record_recent_event(
+        context.bot_data,
+        record.owner_user_id,
+        f"{highest_level}({highest_score}) deleted={deleted} target={target[:35]}"
+        + (f" err={delete_err}" if delete_err else ""),
+    )
 
     logger.info(
         "Business shield processed msg=%s conn=%s sender=%s risk=%s score=%s deleted=%s can_delete_all=%s target=%s",

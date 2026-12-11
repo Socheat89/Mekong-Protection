@@ -71,6 +71,8 @@ class WebhookHandler(tornado.web.RequestHandler):
 
         try:
             data = json.loads(self.request.body.decode("utf-8"))
+            update_keys = [k for k in data.keys() if k != "update_id"]
+            logger.info("Webhook received update_id=%s types=%s", data.get("update_id"), update_keys)
             update = Update.de_json(data=data, bot=self.ptb_app.bot)
             if update is not None:
                 await self.ptb_app.update_queue.put(update)
