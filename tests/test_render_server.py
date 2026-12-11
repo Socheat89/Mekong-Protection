@@ -61,3 +61,27 @@ async def test_health_and_webhook_endpoints():
     finally:
         server.stop()
         await server.close_all_connections()
+
+
+@pytest.mark.asyncio
+async def test_application_post_init_initializes_services_and_db(monkeypatch):
+    from pathlib import Path
+    from bot.config import Settings
+    from bot.main import build_application
+
+    app = build_application(Settings(bot_token="123456:TESTTOKEN", db_path=Path(":memory:")))
+
+    async def fake_set_my_commands(*args, **kwargs):
+        return True
+
+    monkeypatch.setattr(type(app.bot), "set_my_commands", fake_set_my_commands)
+
+    assert "services" not in app.bot_data
+    assert app.post_init is not None
+    await app.post_init(app)
+    assert "services" in app.bot_data
+    svc = app.bot_data["services"]
+    assert await svc.db.get_user_lang(999) == "km"
+
+    assert app.post_shutdown is not None
+    await app.post_shutdown(app)

@@ -125,7 +125,18 @@ async def run_unified_server() -> None:
     if has_bot:
         ptb_app = build_application(bot_settings)
         await ptb_app.initialize()
+        if ptb_app.post_init is not None:
+            await ptb_app.post_init(ptb_app)
         await ptb_app.start()
+
+    # Start Tornado HTTP server BEFORE registering webhook so Render & Telegram
+    # can hit /health and /webhook immediately.
+    web_app = make_tornado_app(ptb_app, bot_settings.webhook_secret, state)
+    http_server = tornado.httpserver.HTTPServer(web_app)
+    http_server.listen(bot_settings.port, address="0.0.0.0")
+    logger.info("HTTP server listening on 0.0.0.0:%s (/health, /webhook)", bot_settings.port)
+
+    if has_bot and ptb_app is not None:
         if bot_settings.webhook_url:
             webhook_endpoint = f"{bot_settings.webhook_url.rstrip('/')}/webhook"
             await ptb_app.bot.set_webhook(
@@ -139,12 +150,6 @@ async def run_unified_server() -> None:
             using_polling = True
             logger.info("Telegram Bot started in POLLING mode.")
         state["bot_active"] = True
-
-    # Start Tornado HTTP server (Render requires binding to 0.0.0.0:$PORT)
-    web_app = make_tornado_app(ptb_app, bot_settings.webhook_secret, state)
-    http_server = tornado.httpserver.HTTPServer(web_app)
-    http_server.listen(bot_settings.port, address="0.0.0.0")
-    logger.info("HTTP server listening on 0.0.0.0:%s (/health, /webhook)", bot_settings.port)
 
     guardian_task: asyncio.Task[None] | None = None
     if has_guardian:
@@ -194,6 +199,8 @@ async def run_unified_server() -> None:
                 await ptb_app.updater.stop()
             await ptb_app.stop()
             await ptb_app.shutdown()
+            if ptb_app.post_shutdown is not None:
+                await ptb_app.post_shutdown(ptb_app)
 
 
 def main() -> None:

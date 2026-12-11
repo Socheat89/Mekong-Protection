@@ -160,6 +160,11 @@ def build_application(settings: Settings) -> Application:
         )
     )
 
+    async def on_error(update: object, context) -> None:
+        logger.exception("Unhandled exception while processing update %s", update, exc_info=context.error)
+
+    app.add_error_handler(on_error)
+
     return app
 
 
