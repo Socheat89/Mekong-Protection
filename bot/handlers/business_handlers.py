@@ -9,10 +9,17 @@ from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
 from bot.database import BusinessConnectionRecord
-from bot.handlers.common import esc, extract_message_urls, get_services
+from bot.handlers.common import (
+    esc,
+    extract_message_urls,
+    get_services,
+    is_forwarded_from_deleted,
+)
 from bot.i18n import t
 
 logger = logging.getLogger(__name__)
+
+MAX_ZIP_INSPECT_BYTES = 20 * 1024 * 1024  # 20 MB Telegram Bot API limit
 
 
 def _icon(val: bool) -> str:
@@ -91,6 +98,14 @@ async def business_connection_handler(
         can_delete_all=can_delete_all,
         can_reply=can_reply,
     )
+    logger.info(
+        "BusinessConnection updated: conn=%s owner=%s enabled=%s can_delete_all=%s can_reply=%s",
+        record.connection_id,
+        record.owner_user_id,
+        record.is_enabled,
+        record.can_delete_all,
+        record.can_reply,
+    )
 
     try:
         if record.is_enabled:
@@ -128,6 +143,22 @@ async def shield_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             parse_mode=ParseMode.HTML,
         )
         return
+
+    # Refresh live permissions from Telegram in case user just toggled Delete Messages
+    try:
+        live = await context.bot.get_business_connection(record.connection_id)
+        if live and live.user:
+            rights = live.rights
+            record = await svc.db.upsert_business_connection(
+                connection_id=live.id,
+                owner_user_id=live.user.id,
+                owner_chat_id=live.user_chat_id,
+                is_enabled=bool(live.is_enabled),
+                can_delete_all=bool(rights and rights.can_delete_all_messages),
+                can_reply=bool(rights and rights.can_reply),
+            )
+    except Exception:
+        pass
 
     text, markup = build_shield_panel(lang, record)
     await update.effective_message.reply_text(
@@ -261,12 +292,28 @@ async def business_message_shield(
             )
             break
 
-    # 2. Scan attached file / document (.apk, .exe, RLO spoof, double extension, MIME mismatch)
+    # 2. Scan attached file / document (.apk, .exe, RLO spoof, double extension, ZIP lures/payloads)
     if message.document:
         doc = message.document
+        file_bytes: bytes | None = None
+        fname_lower = (doc.file_name or "").lower()
+        fsize = getattr(doc, "file_size", None) or 0
+        if (
+            fname_lower.endswith(".zip")
+            and 0 < fsize <= MAX_ZIP_INSPECT_BYTES
+            and hasattr(context.bot, "get_file")
+        ):
+            try:
+                tg_file = await context.bot.get_file(doc.file_id)
+                file_bytes = bytes(await tg_file.download_as_bytearray())
+            except Exception as exc:
+                logger.warning("Could not download ZIP for inner inspection: %s", exc)
+
         f_res = await svc.file_scanner.scan(
             file_name=doc.file_name or "unnamed",
             mime_type=doc.mime_type or "",
+            file_bytes=file_bytes,
+            is_forwarded_from_deleted=is_forwarded_from_deleted(message),
         )
         if f_res.risk_level in ("DANGEROUS", "SUSPICIOUS"):
             _merge(
@@ -330,6 +377,18 @@ async def business_message_shield(
 
     if deleted:
         await svc.db.increment_business_blocked(conn_id)
+
+    logger.info(
+        "Business shield processed msg=%s conn=%s sender=%s risk=%s score=%s deleted=%s can_delete_all=%s target=%s",
+        message.message_id,
+        conn_id,
+        sender.id,
+        highest_level,
+        highest_score,
+        deleted,
+        record.can_delete_all,
+        target[:80],
+    )
 
     await svc.db.log_scan(
         chat_id=record.owner_chat_id,

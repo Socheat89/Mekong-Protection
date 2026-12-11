@@ -105,6 +105,33 @@ def _make_biz_msg_update(
 
 
 @pytest.mark.asyncio
+async def test_khmer_lure_zip_forwarded_from_deleted_auto_deleted():
+    bot = FakeBot()
+    context, db = await _make_context(bot, lang="km")
+    try:
+        await business_connection_handler(
+            SimpleNamespace(business_connection=_make_biz_conn()), context
+        )
+        bot.sent_messages.clear()
+
+        upd = _make_biz_msg_update(
+            message_id=88,
+            file_name="សេចក្តីជូនដំណឹងទា_ឆ្នាំ_២០២៧_08.zip",
+            mime_type="application/zip",
+        )
+        upd.business_message.forward_origin = SimpleNamespace(
+            sender_user_name="Deleted Account"
+        )
+        await business_message_shield(upd, context)
+
+        assert bot.deleted_business_calls == [("bc_001", [88])]
+        assert len(bot.sent_messages) == 1
+        assert "បានលុបសារ/ឯកសារ Hack ដោយស្វ័យប្រវត្តិ" in bot.sent_messages[0]["text"]
+    finally:
+        await db.close()
+
+
+@pytest.mark.asyncio
 async def test_connect_and_auto_delete_hacking_apk():
     bot = FakeBot()
     context, db = await _make_context(bot, lang="km")

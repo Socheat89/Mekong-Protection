@@ -165,7 +165,7 @@ async def test_suspicious_zip_warns_without_deleting():
     shield, db, notifier = await _make_shield(auto_delete=True)
     try:
         event = FakeEvent(
-            file_name="telegram_update.zip",
+            file_name="project_backup_2026.zip",
             mime_type="application/zip",
             sender_id=7771,
         )

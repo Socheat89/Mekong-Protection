@@ -22,6 +22,7 @@ from bot.handlers.common import (
     get_group_admins,
     get_services,
     is_chat_admin,
+    is_forwarded_from_deleted,
     is_group_chat,
     schedule_delete,
 )
@@ -317,12 +318,13 @@ async def group_message_shield(update: Update, context: ContextTypes.DEFAULT_TYP
             scan_target = f"{sender.full_name} (@{sender.username})"
             scan_score = 95
 
-    # 2. Check Dangerous Documents / APKs / EXEs
+    # 2. Check Dangerous Documents / APKs / EXEs / Lure ZIPs
     if not threat_category and group.block_dangerous_files and message.document:
         doc = message.document
         f_res = await svc.file_scanner.scan(
             file_name=doc.file_name or "unnamed",
             mime_type=doc.mime_type or "",
+            is_forwarded_from_deleted=is_forwarded_from_deleted(message),
         )
         if f_res.risk_level == "DANGEROUS":
             threat_category = "Dangerous File / Malware"

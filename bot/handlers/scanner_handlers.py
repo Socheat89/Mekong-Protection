@@ -13,7 +13,13 @@ from telegram import (
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
-from bot.handlers.common import esc, extract_message_urls, get_services, risk_badge
+from bot.handlers.common import (
+    esc,
+    extract_message_urls,
+    get_services,
+    is_forwarded_from_deleted,
+    risk_badge,
+)
 from bot.i18n import t
 
 logger = logging.getLogger(__name__)
@@ -132,12 +138,13 @@ async def private_message_scanner(update: Update, context: ContextTypes.DEFAULT_
                 )
                 break
 
-    # 2. Scan attached document / APK / EXE
+    # 2. Scan attached document / APK / EXE / ZIP
     if message.document:
         doc = message.document
         file_bytes: bytes | None = None
+        is_zip = (doc.file_name or "").lower().endswith(".zip")
         if (
-            svc.settings.virustotal_api_key
+            (svc.settings.virustotal_api_key or is_zip)
             and doc.file_size
             and doc.file_size <= MAX_HASH_DOWNLOAD_BYTES
         ):
@@ -146,12 +153,13 @@ async def private_message_scanner(update: Update, context: ContextTypes.DEFAULT_
                 raw_buf = await tg_file.download_as_bytearray()
                 file_bytes = bytes(raw_buf)
             except Exception as exc:
-                logger.warning("Could not download file for hash check: %s", exc)
+                logger.warning("Could not download file for inspection: %s", exc)
 
         f_res = await svc.file_scanner.scan(
             file_name=doc.file_name or "unnamed",
             mime_type=doc.mime_type or "",
             file_bytes=file_bytes,
+            is_forwarded_from_deleted=is_forwarded_from_deleted(message),
         )
         await svc.db.increment_user_scan(user.id)
         await svc.db.log_scan(

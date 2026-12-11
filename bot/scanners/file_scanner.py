@@ -1,8 +1,10 @@
-"""File & document threat scanner (APK, EXE, spoofed extensions, RLO, VirusTotal hash)."""
+"""File & document threat scanner (APK, EXE, spoofed extensions, RLO, ZIP inspection, VirusTotal hash)."""
 
 from __future__ import annotations
 
 import hashlib
+import io
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -32,12 +34,18 @@ DANGEROUS_EXTENSIONS: set[str] = {
     ".sh",
 }
 
-MEDIUM_RISK_EXTENSIONS: set[str] = {
+ARCHIVE_EXTENSIONS: set[str] = {
     ".zip",
     ".rar",
     ".7z",
     ".iso",
     ".img",
+    ".tar",
+    ".gz",
+    ".cab",
+}
+
+MEDIUM_RISK_EXTENSIONS: set[str] = ARCHIVE_EXTENSIONS | {
     ".docm",
     ".xlsm",
     ".pptm",
@@ -86,7 +94,9 @@ BIDI_CONTROL_CHARS: set[str] = {
     "\u2069",
 }
 
+# English & Khmer social-engineering filename lures commonly used in malware ZIP/APK drops
 LURE_KEYWORDS: tuple[str, ...] = (
+    # English lures
     "telegram",
     "update",
     "video",
@@ -103,6 +113,38 @@ LURE_KEYWORDS: tuple[str, ...] = (
     "acleda",
     "wedding",
     "invitation",
+    "announcement",
+    "notice",
+    "order",
+    "court",
+    "ministry",
+    "tax",
+    "payment",
+    "statement",
+    # Khmer official / government / bank / personal lures (both ដ & ត subscript spellings)
+    "សេចក្តីជូនដំណឹង",
+    "សេចក្ដីជូនដំណឹង",
+    "ជូនដំណឹង",
+    "សេចក្តីសម្រេច",
+    "សេចក្ដីសម្រេច",
+    "សេចក្តីប្រកាស",
+    "សេចក្ដីប្រកាស",
+    "ប្រកាស",
+    "លិខិត",
+    "ក្រសួង",
+    "តុលាការ",
+    "ដីកា",
+    "នគរបាល",
+    "បញ្ជីឈ្មោះ",
+    "សំណុំរឿង",
+    "អញ្ជើញ",
+    "ធនាគារ",
+    "វិក្កយបត្រ",
+    "រូបភាព",
+    "វីដេអូ",
+    "ប្រាក់ខែ",
+    "ពន្ធដារ",
+    "កិច្ចសន្យា",
 )
 
 
@@ -120,8 +162,27 @@ class FileScanResult:
         return self.reasons_km if lang == "km" else self.reasons_en
 
 
+def inspect_zip_contents(file_bytes: bytes) -> list[str]:
+    """Safely read filenames inside a ZIP archive without extracting anything."""
+    dangerous_entries: list[str] = []
+    try:
+        with zipfile.ZipFile(io.BytesIO(file_bytes)) as zf:
+            for entry in zf.namelist()[:200]:
+                if entry.endswith("/"):
+                    continue
+                if any(ch in BIDI_CONTROL_CHARS for ch in entry):
+                    dangerous_entries.append(entry)
+                    continue
+                suffixes = [s.lower() for s in Path(entry).suffixes]
+                if suffixes and suffixes[-1] in DANGEROUS_EXTENSIONS:
+                    dangerous_entries.append(entry)
+    except Exception:
+        return []
+    return dangerous_entries
+
+
 class FileScanner:
-    """Inspects Telegram documents for malware indicators and filename spoofing."""
+    """Inspects Telegram documents for malware indicators, spoofed names, and malicious ZIP payloads."""
 
     def __init__(self, virustotal_api_key: str = "", enable_network: bool = True) -> None:
         self.virustotal_api_key = virustotal_api_key
@@ -132,6 +193,7 @@ class FileScanner:
         file_name: str,
         mime_type: str = "",
         file_bytes: bytes | None = None,
+        is_forwarded_from_deleted: bool = False,
     ) -> FileScanResult:
         name = file_name or "unknown"
         mime = (mime_type or "").lower().strip()
@@ -196,21 +258,60 @@ class FileScanner:
                 reasons_km.append(f"ប្រភេទឯកសារគ្រោះថ្នាក់ ({mime})")
                 reasons_en.append(f"Dangerous executable MIME type ({mime})")
 
-        # 5. Medium-risk archive / macro document
-        if final_ext in MEDIUM_RISK_EXTENSIONS:
+        # 5. Archive / macro document analysis (including Khmer official lures & Deleted Account forwards!)
+        is_archive = final_ext in ARCHIVE_EXTENSIONS or mime in (
+            "application/zip",
+            "application/x-zip-compressed",
+            "application/x-rar-compressed",
+            "application/vnd.rar",
+            "application/x-7z-compressed",
+        )
+        if final_ext in MEDIUM_RISK_EXTENSIONS or is_archive:
             lower_name = clean_name.lower()
-            has_lure = any(kw in lower_name for kw in LURE_KEYWORDS)
-            score += 45 if has_lure else 30
+            matched_lures = [kw for kw in LURE_KEYWORDS if kw in lower_name]
+            score += 30
             reasons_km.append(
-                f"ឯកសារប្រភេទ {final_ext} អាចលាក់មេរោគ ឬ Macro ខាងក្នុង — សូមស្កេនឱ្យច្បាស់មុនបើក"
+                f"ឯកសារប្រភេទ {final_ext or 'archive'} អាចលាក់មេរោគ (.exe/.lnk/.apk) ខាងក្នុង"
             )
             reasons_en.append(
-                f"File type {final_ext} can hide malware or malicious macros — verify sender before opening"
+                f"Archive/macro file ({final_ext or 'archive'}) can conceal malware payloads inside"
             )
 
-        # 6. SHA-256 & optional VirusTotal file hash check
+            if matched_lures:
+                # Khmer official announcement / invoice / wedding / bank lure inside archive = high-confidence malware drop!
+                score += 40
+                lure_sample = ", ".join(matched_lures[:2])
+                reasons_km.append(
+                    f"ឈ្មោះឯកសារបញ្ឆោតបែបផ្លូវការ/បោកប្រាស់ ({lure_sample}) — ជាល្បិចផ្ញើមេរោគបង្កប់ក្នុង ZIP/RAR!"
+                )
+                reasons_en.append(
+                    f"Uses social-engineering lure filename ({lure_sample}) — common malware archive drop!"
+                )
+
+            if is_forwarded_from_deleted:
+                score += 40
+                reasons_km.append(
+                    "ឯកសារត្រូវបាន Forward មកពីគណនីដែលបានលុប (Deleted Account) — ហានិភ័យមេរោគខ្ពស់បំផុត!"
+                )
+                reasons_en.append(
+                    "Archive was forwarded from a Deleted Account — strong indicator of a malware campaign!"
+                )
+
+        # 6. Inspect ZIP interior filenames if bytes are available
         sha256 = ""
         if file_bytes:
+            if is_archive and (final_ext == ".zip" or file_bytes[:2] == b"PK"):
+                bad_inner = inspect_zip_contents(file_bytes)
+                if bad_inner:
+                    score = max(score, 98)
+                    sample = ", ".join(Path(p).name for p in bad_inner[:3])
+                    reasons_km.append(
+                        f"រកឃើញឯកសារមេរោគលាក់ខាងក្នុង ZIP៖ {sample}"
+                    )
+                    reasons_en.append(
+                        f"Found dangerous executable payload hidden inside ZIP: {sample}"
+                    )
+
             sha256 = hashlib.sha256(file_bytes).hexdigest()
             if self.enable_network and self.virustotal_api_key:
                 vt_hits = await self._check_virustotal_hash(sha256)
