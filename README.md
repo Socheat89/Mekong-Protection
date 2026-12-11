@@ -86,14 +86,16 @@ DEFAULT_LANG=km
 
 > **ចំណាំសំខាន់៖** **GitHub Pages** គាំទ្រតែគេហទំព័រ Static (HTML/CSS/JS) ប៉ុណ្ណោះ មិនអាចដំណើរការ Python Bot 24/7 បានទេ។ វិធីល្អបំផុតគឺភ្ជាប់ GitHub Repo នេះ (`Socheat89/Mekong-Protection`) ទៅកាន់ Cloud Hosting ដែល **Auto-Deploy រាល់ពេលអ្នក `git push`**!
 
-### ជម្រើសទី 1៖ Render.com (ឥតគិតថ្លៃ + ងាយស្រួលបំផុត — មាន `render.yaml` រួចស្រេច)
-1. ចូលទៅ [render.com](https://render.com) ហើយ Sign in ដោយប្រើ **GitHub**
-2. ចុច **New + → Blueprint** (ឬ **Web Service**) រួចជ្រើស Repository **`Socheat89/Mekong-Protection`**
-3. បំពេញ Environment Variables៖
-   - `BOT_TOKEN` = Token ពី `@BotFather`
-   - `ADMIN_IDS` = Telegram User ID របស់អ្នក *(optional)*
-   - `VIRUSTOTAL_API_KEY` = API key *(optional)*
-4. ចុច **Apply / Deploy** — Render នឹងកំណត់ `RENDER_EXTERNAL_URL` និង `PORT` ដោយស្វ័យប្រវត្តិ ហើយ Bot នឹងដំណើរការក្នុង **Webhook Mode** ភ្លាមៗ!
+### ជម្រើសទី 1៖ Render.com (ឥតគិតថ្លៃ + ដំណើរការទាំង Bot និង Personal Auto-Shield ក្នុង Service តែមួយ!)
+1. *(ប្រសិនបើចង់បើក Auto-Delete ឯកសារ Hack ក្នុងប្រអប់សារផ្ទាល់ខ្លួន)* ដំណើរការ `.\.venv\Scripts\python.exe -m guardian.login` លើកុំព្យូទ័រអ្នកម្ដង ដើម្បីទទួលបាន `TELEGRAM_SESSION_STRING` និង `OWNER_CHAT_ID`។
+2. ចូលទៅ [render.com](https://render.com) → Sign in ដោយប្រើ **GitHub**
+3. ចុច **New + → Blueprint** រួចជ្រើស Repository **`Socheat89/Mekong-Protection`** (Render នឹងអាន `render.yaml` និងដំណើរការ `python -m bot.render_server` ដោយស្វ័យប្រវត្តិ)
+4. បំពេញ Environment Variables៖
+   - **សម្រាប់ Bot & Group Shield:** `BOT_TOKEN` (ពី `@BotFather`), `ADMIN_IDS` *(optional)*
+   - **សម្រាប់ Personal Auto-Shield (លុបឯកសារ Hack & ព្រមានស្វ័យប្រវត្តិក្នុង DM):** `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, `TELEGRAM_SESSION_STRING`, `OWNER_CHAT_ID`
+   - **Optional Cloud Scan:** `VIRUSTOTAL_API_KEY`
+5. ចុច **Apply / Deploy** — Render នឹងកំណត់ `RENDER_EXTERNAL_URL` និង `PORT` ស្វ័យប្រវត្តិ ហើយបើក Endpoint `/health` និង `/webhook` ភ្លាមៗ!
+6. 💡 **គន្លឹះឱ្យ Render Free ដំណើរការ 24/7 មិន Sleep:** Render Free Tier នឹង Sleep ក្រោយ 15 នាទីបើគ្មាន HTTP request។ អ្នកអាចប្រើ [cron-job.org](https://cron-job.org) ឬ [uptimerobot.com](https://uptimerobot.com) (ឥតគិតថ្លៃ) ឱ្យ Ping `https://<your-service>.onrender.com/health` រៀងរាល់ 10 នាទីម្ដង!
 
 ### ជម្រើសទី 2៖ Railway / Koyeb / Docker VPS
 - **Railway / Koyeb:** ភ្ជាប់ GitHub Repo `Socheat89/Mekong-Protection` → កំណត់ `BOT_TOKEN` → Deploy ដោយប្រើ `Dockerfile` ឬ `Procfile` (polling mode បើមិនកំណត់ `WEBHOOK_URL`, ឬ webhook mode បើកំណត់ `WEBHOOK_URL`)។

@@ -16,4 +16,4 @@ RUN mkdir -p /app/data
 
 EXPOSE 8080
 
-CMD ["python", "-m", "bot.main"]
+CMD ["python", "-m", "bot.render_server"]

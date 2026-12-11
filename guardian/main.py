@@ -45,7 +45,17 @@ async def run_guardian(settings: GuardianSettings) -> None:
         session = str(session_path)
 
     client = TelegramClient(session, settings.api_id, settings.api_hash)
-    await client.start()
+    if settings.session_string:
+        await client.connect()
+        if not await client.is_user_authorized():
+            await client.disconnect()
+            await db.close()
+            raise RuntimeError(
+                "TELEGRAM_SESSION_STRING is invalid or revoked. "
+                "Run `python -m guardian.login` locally to generate a new session string."
+            )
+    else:
+        await client.start()
 
     me = await client.get_me()
     owner_chat_id = settings.owner_chat_id or int(me.id)
