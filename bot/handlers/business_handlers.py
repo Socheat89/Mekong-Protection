@@ -219,11 +219,57 @@ async def shield_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     # - biz:toggle:<field>:<connection_id>
     # - biz:logs:<connection_id>
     # - biz:panel:<connection_id>
+    # - biz:del:<message_id>:<connection_id>
     parts = (query.data or "").split(":", 3)
     if len(parts) < 3:
         return
 
     action = parts[1]
+    if action == "del" and len(parts) == 4:
+        try:
+            msg_id = int(parts[2])
+        except ValueError:
+            return
+        conn_id = parts[3]
+        record = await svc.db.get_business_connection(conn_id)
+        if record is None or record.owner_user_id != update.effective_user.id:
+            return
+        try:
+            ok = bool(
+                await context.bot.delete_business_messages(
+                    business_connection_id=conn_id,
+                    message_ids=[msg_id],
+                )
+            )
+            if ok:
+                await svc.db.increment_business_blocked(conn_id)
+                done_note = (
+                    "\n\n✅ <b>បានលុបសារនេះចេញពីប្រអប់សាររបស់អ្នកហើយ!</b>"
+                    if lang == "km"
+                    else "\n\n✅ <b>Message deleted from your private chat!</b>"
+                )
+                old_html = query.message.text_html if query.message else ""
+                await query.edit_message_text(
+                    old_html + done_note,
+                    parse_mode=ParseMode.HTML,
+                    disable_web_page_preview=True,
+                )
+            else:
+                fail_msg = (
+                    "❌ មិនអាចលុបសារនេះបានទេ (សូមពិនិត្យសិទ្ធិ Delete Received Messages ក្នុង Chat Automation)"
+                    if lang == "km"
+                    else "❌ Could not delete message (check Delete Received Messages permission in Chat Automation)"
+                )
+                await query.answer(fail_msg, show_alert=True)
+        except Exception as exc:
+            err_msg = (
+                f"❌ លុបមិនបានទេ៖ {str(exc)[:120]}"
+                if lang == "km"
+                else f"❌ Delete failed: {str(exc)[:120]}"
+            )
+            await query.answer(err_msg, show_alert=True)
+        return
+
     if action == "logs":
         conn_id = parts[2]
         record = await svc.db.get_business_connection(conn_id)
@@ -468,6 +514,24 @@ async def business_message_shield(
     deleted = False
     delete_err = ""
     if highest_level == "DANGEROUS" and record.auto_delete:
+        # Refresh live rights if DB previously cached can_delete_all=False (common on iOS
+        # when a user turns on "Delete Received Messages" AFTER connecting the bot!)
+        if not record.can_delete_all and hasattr(context.bot, "get_business_connection"):
+            try:
+                live = await context.bot.get_business_connection(conn_id)
+                if live and live.user:
+                    rights = live.rights
+                    record = await svc.db.upsert_business_connection(
+                        connection_id=live.id,
+                        owner_user_id=live.user.id,
+                        owner_chat_id=live.user_chat_id,
+                        is_enabled=bool(live.is_enabled),
+                        can_delete_all=bool(rights and rights.can_delete_all_messages),
+                        can_reply=bool(rights and rights.can_reply),
+                    )
+            except Exception as exc:
+                logger.warning("Failed to refresh live business connection %s: %s", conn_id, exc)
+
         if record.can_delete_all:
             try:
                 deleted = bool(
@@ -477,7 +541,7 @@ async def business_message_shield(
                     )
                 )
             except Exception as exc:
-                delete_err = str(exc)[:60]
+                delete_err = str(exc)[:100]
                 logger.warning(
                     "Failed to delete business message %s (conn=%s): %s",
                     message.message_id,
@@ -539,6 +603,13 @@ async def business_message_shield(
     if deleted:
         header = t(lang, "biz_alert_header_deleted")
         action = t(lang, "biz_action_deleted")
+    elif delete_err:
+        header = t(lang, "biz_alert_header_warn")
+        action = (
+            f"⚠️ លុបស្វ័យប្រវត្តិមិនជោគជ័យ (<code>{esc(delete_err)}</code>) — សូមពិនិត្យសិទ្ធិ Delete Received Messages ក្នុង Chat Automation ហើយលុបដោយដៃ!"
+            if lang == "km"
+            else f"⚠️ Auto-delete failed (<code>{esc(delete_err)}</code>) — check Delete Received Messages permission in Chat Automation and delete manually!"
+        )
     elif highest_level == "DANGEROUS" and record.auto_delete and not record.can_delete_all:
         header = t(lang, "biz_alert_header_warn")
         action = t(lang, "biz_action_no_perm")
@@ -557,9 +628,20 @@ async def business_message_shield(
         reasons=reasons_block,
         action=action,
     )
-    keyboard = InlineKeyboardMarkup(
-        [[InlineKeyboardButton(t(lang, "btn_emergency"), callback_data="menu:emergency")]]
-    )
+    kb_rows: list[list[InlineKeyboardButton]] = []
+    if not deleted and len(f"biz:del:{message.message_id}:{conn_id}".encode("utf-8")) <= 64:
+        del_label = (
+            "🗑️ លុបសារនេះឥឡូវ (Delete Now)" if lang == "km" else "🗑️ Delete This Message Now"
+        )
+        kb_rows.append(
+            [
+                InlineKeyboardButton(
+                    del_label, callback_data=f"biz:del:{message.message_id}:{conn_id}"
+                )
+            ]
+        )
+    kb_rows.append([InlineKeyboardButton(t(lang, "btn_emergency"), callback_data="menu:emergency")])
+    keyboard = InlineKeyboardMarkup(kb_rows)
     try:
         await context.bot.send_message(
             chat_id=record.owner_chat_id,

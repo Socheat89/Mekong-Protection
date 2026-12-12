@@ -266,3 +266,46 @@ async def test_khmer_zwsp_and_strict_block_archives():
         assert len(context.bot_data["recent_biz_events"][10001]) == 2
     finally:
         await db.close()
+
+
+@pytest.mark.asyncio
+async def test_ios_stale_permission_refreshes_and_suspicious_has_delete_button():
+    live_granted = _make_biz_conn(conn_id="bc_ios", owner_id=30003, owner_chat_id=30003, can_delete_all=True)
+    bot = FakeBot(live_connection=live_granted)
+    context, db = await _make_context(bot, lang="km")
+    try:
+        # Initially connected on iPhone WITHOUT Delete Received Messages
+        await business_connection_handler(
+            SimpleNamespace(
+                business_connection=_make_biz_conn(
+                    conn_id="bc_ios", owner_id=30003, owner_chat_id=30003, can_delete_all=False
+                )
+            ),
+            context,
+        )
+        bot.sent_messages.clear()
+
+        # Later user enabled Delete Received Messages on iPhone -> live refresh kicks in and auto-deletes!
+        atk = _make_biz_msg_update(
+            conn_id="bc_ios",
+            message_id=501,
+            file_name="fake_app.apk",
+        )
+        await business_message_shield(atk, context)
+        assert bot.deleted_business_calls == [("bc_ios", [501])]
+
+        # Suspicious neutral archive (block_archives=False) warns with 1-tap Delete button
+        bot.sent_messages.clear()
+        sus = _make_biz_msg_update(
+            conn_id="bc_ios",
+            message_id=502,
+            file_name="notes_2026.zip",
+            mime_type="application/zip",
+        )
+        await business_message_shield(sus, context)
+        assert len(bot.sent_messages) == 1
+        kb = bot.sent_messages[0]["reply_markup"]
+        callbacks = [btn.callback_data for row in kb.inline_keyboard for btn in row]
+        assert "biz:del:502:bc_ios" in callbacks
+    finally:
+        await db.close()
